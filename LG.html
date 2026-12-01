@@ -167,6 +167,20 @@
 			console.error('Error setting hidden pre-chat fields: ', err);
 		}
 	});
+	window.addEventListener('onEmbeddedMessageSent', function () {
+		console.error('Set User onEmbeddedMessageSent: ');
+
+		var fields = {};
+		fields.Customer_Name = "Rohit Sharma"; // bot limit
+		fields.Customer_Email = "rsharma@crmified.com";
+		fields.Region = "US";
+
+		try {
+			embeddedservice_bootstrap.prechatAPI.setHiddenPrechatFields(fields);
+		} catch (err) {
+			console.error('Error setting hidden pre-chat fields: ', err);
+		}
+	});
 
 	// 3. Call this from the site's logout handler (needed when logout does not reload the page).
 	function clearLegrandChatUser() {
