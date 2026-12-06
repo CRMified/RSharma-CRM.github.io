@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz Builder Practice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm exam room; one question in focus.
+   IDEA: an OMR answer sheet you can load with any question bank.
+   PICTURE: the question card with lettered bubbles and a numbered answer grid.
+   COLOUR and TYPE: white paper, ink #10131a, prussian #0b4f8a marks, carmine #c1121f wrong, green right; Literata.
+   LAYOUT: setup in one column; quiz = question left, sheet right above 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaee);--mute:light-dark(#5b6170,#9aa1ae);--line:light-dark(#dfe2e8,#262b35);--soft:light-dark(#f4f6f9,#171b22);--pr:light-dark(#0b4f8a,#6aa8e6);--prs:light-dark(#e6eef7,#14263a);--ca:light-dark(#c1121f,#ff6b74);--cas:light-dark(#fbe9ea,#3a1518);--ok:light-dark(#1d6b3a,#6fd39a);--oks:light-dark(#e6f3ea,#13301f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+button,textarea,select,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--pr);outline-offset:2px}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-weight:600}
+.btn.pri{background:var(--pr);border-color:var(--pr);color:var(--bg)}.btn:disabled{opacity:.45;cursor:default}
+.card{border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,32px);background:var(--bg)}
+.sub{color:var(--mute);margin:0;font-size:15px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header.band{padding-bottom:0}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 6px;text-wrap:balance;font-weight:700}
+.bar{display:none;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:18px;font-size:15px}
+.meter{flex:1 1 220px;height:8px;background:var(--soft);border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+.meter i{display:block;height:100%;width:0;background:var(--pr);transition:width .3s}
+.pill{font-size:13px;padding:3px 10px;border-radius:99px;background:var(--prs);color:var(--pr);font-weight:600}
+</style>
+<header class="band">
+  <h1 id="h1">Practice quiz</h1>
+  <p class="sub" id="hsub">Load a question bank, pick Exam or Practice mode, and start.</p>
+  <div class="bar" id="bar"><span class="pill" id="modePill"></span><span id="count"></span><div class="meter" aria-hidden="true"><i id="fill"></i></div><button class="btn" id="quit">Change quiz</button></div>
+</header>
+
+<style>
+.setup{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:28px;align-items:start}
+@media(max-width:900px){.setup{grid-template-columns:minmax(0,1fr)}}
+.setup h2{font-size:20px;margin:0 0 6px}
+.banks{display:grid;gap:10px;margin:16px 0 22px}
+.bank{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;text-align:left;width:100%;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.bank:hover{border-color:var(--pr)}.bank.sel{border-color:var(--pr);background:var(--prs)}
+.bank b{font-size:16px}.bank span{font-size:14px;color:var(--mute)}.bank i{font-style:normal;font-size:14px;color:var(--pr);font-weight:600;grid-row:1/3;grid-column:2}
+.or{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:14px;margin:4px 0 14px}.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;color:var(--mute);font-size:15px}
+.drop.over{border-color:var(--pr);background:var(--prs)}
+.drop label{color:var(--pr);font-weight:600;cursor:pointer;text-decoration:underline}
+textarea{width:100%;min-height:120px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:center}
+.msg{font-size:14px;margin:10px 0 0}.msg.err{color:var(--ca)}.msg.ok{color:var(--ok)}
+fieldset{border:0;padding:0;margin:0 0 18px}
+legend{font-weight:600;margin-bottom:8px}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:480px){.modes{grid-template-columns:minmax(0,1fr)}}
+.mode{display:block;padding:14px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.mode input{accent-color:var(--pr);width:18px;height:18px;vertical-align:-3px;margin-right:6px}
+.mode:has(input:checked){border-color:var(--pr);background:var(--prs)}
+.mode small{display:block;color:var(--mute);font-size:14px;margin-top:4px}
+.opt-line{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:15px}
+.opt-line input[type=checkbox]{width:20px;height:20px;accent-color:var(--pr)}
+.opt-line select{min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+pre{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto;margin:10px 0 0;white-space:pre}
+.fmt ul{margin:10px 0 0;padding-left:20px;font-size:15px}.fmt li{margin:4px 0}
+.fmt code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:5px}
+#loaded{margin:0 0 16px;font-size:15px}
+</style>
+<main class="band" id="setup">
+  <div class="setup">
+    <section class="card">
+      <h2>Use Your JSON</h2>      
+      <div class="drop" id="drop">Drop a .json file here, or <label for="file">choose a file</label><input type="file" id="file" accept=".json,application/json" hidden></div>
+      <textarea id="paste" placeholder="…or paste JSON here" spellcheck="false" aria-label="Paste quiz JSON"></textarea>
+      <div class="row"><button class="btn" id="loadPaste">Load pasted JSON</button><button class="btn" id="useSample">Paste the sample</button></div>
+      <p class="msg" id="msg" role="status"></p>
+    </section>
+    <section class="card">
+      <h2>2. Settings</h2>
+      <p id="loaded" class="sub">No question bank loaded yet.</p>
+      <fieldset><legend>Mode</legend>
+        <div class="modes">
+          <label class="mode"><input type="radio" name="mode" value="exam" checked>Exam mode<small>Answers stay hidden until you submit. Score at the end.</small></label>
+          <label class="mode"><input type="radio" name="mode" value="practice">Practice mode<small>Check your answer or reveal it on any question, with explanations.</small></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>Options</legend>
+        <label class="opt-line"><input type="checkbox" id="shuffle">Shuffle question order</label>
+        <label class="opt-line">Questions to use <select id="limit"><option value="0">All</option><option>10</option><option>20</option><option>30</option><option>60</option></select></label>
+      </fieldset>
+      <button class="btn pri" id="start" disabled style="width:100%">Start quiz</button>
+      <p class="msg" id="resume"></p>
+    </section>
+  </div>
+  <section class="card fmt" style="margin-top:28px">
+    <h2 style="font-size:20px;margin:0 0 6px">JSON format</h2>
+    <p class="sub">An object with a <code>title</code> and a <code>questions</code> array. Each question needs:</p>
+    <ul>
+      <li><code>question</code>: the question text.</li>
+      <li><code>options</code>: an object keyed by letter, from <code>"A"</code> up to <code>"F"</code>.</li>
+      <li><code>answer</code>: an array of correct letters. Two or more letters make it a "choose N" question.</li>
+      <li>Optional: <code>id</code>, <code>explanation</code> and <code>note</code>, which are shown with the answer.</li>
+    </ul>
+    <div class="row"><button class="btn" id="copySample">Copy sample JSON</button><span class="msg" id="copyMsg" role="status"></span></div>
+    <pre id="sample"></pre>
+  </section>
+</main>
+
+<style>
+#quiz{display:none}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:32px;align-items:start}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.qn{color:var(--pr);font-weight:600;font-size:15px;margin:0 0 8px}
+.qt{font-size:clamp(17px,1.6vw,19px);line-height:1.5;margin:0 0 6px;white-space:pre-line}
+.choose{font-size:14px;color:var(--mute);margin:0 0 16px}
+.opts{display:grid;gap:10px}
+.opt{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;width:100%;min-height:56px;padding:10px 14px 10px 10px;border:1px solid var(--line);border-radius:12px;background:var(--bg);transition:border-color .15s,background .15s}
+.opt:hover:not(:disabled){border-color:var(--pr)}.opt:disabled{cursor:default}
+.bub{width:40px;height:40px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;font-weight:700;font-size:16px;color:var(--mute)}
+.multi .bub{border-radius:9px}
+.opt.sel{border-color:var(--pr);background:var(--prs)}.opt.sel .bub{background:var(--pr);border-color:var(--pr);color:var(--bg)}
+.opt.right{border-color:var(--ok);background:var(--oks)}.opt.right .bub{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.opt.wrong{border-color:var(--ca);background:var(--cas)}.opt.wrong .bub{background:var(--ca);border-color:var(--ca);color:var(--bg)}
+.opt em{font-style:normal;font-size:13px;color:var(--mute);white-space:nowrap}
+.fb{margin:16px 0 0;padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--soft);font-size:15px;display:none}
+.fb.on{display:block}.fb b{display:block;font-size:16px;margin-bottom:4px}
+.fb.good b{color:var(--ok)}.fb.bad b{color:var(--ca)}
+.fb p{margin:6px 0 0;color:var(--mute)}
+.nav{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;margin-top:22px}
+.nav .mid{display:flex;flex-wrap:wrap;gap:10px}
+.side h2{font-size:17px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:6px;max-height:420px;overflow-y:auto;padding:4px}
+.cell{height:40px;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);font-size:13px;font-weight:600;color:var(--mute);padding:0}
+.cell.done{background:var(--pr);border-color:var(--pr);color:var(--bg)}
+.cell.right{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.cell.wrong{background:var(--ca);border-color:var(--ca);color:var(--bg)}
+.cell.seen{background:var(--soft);border-color:var(--mute);color:var(--ink)}
+.cell.cur{outline:2px solid var(--ink);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin:12px 0 16px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.side .btn{width:100%;margin-top:8px}
+.hint{font-size:13px;color:var(--mute);margin:10px 0 0}
+</style>
+<main class="band" id="quiz">
+  <div class="wrap">
+    <section class="card" aria-live="polite">
+      <p class="qn" id="qn"></p>
+      <p class="qt" id="qt"></p>
+      <p class="choose" id="choose"></p>
+      <div class="opts" id="opts"></div>
+      <div class="fb" id="fb"></div>
+      <div class="nav">
+        <button class="btn" id="prev">← Previous</button>
+        <div class="mid">
+          <button class="btn" id="check">Check answer</button>
+          <button class="btn" id="reveal">Show answer</button>
+          <button class="btn" id="clear">Clear</button>
+        </div>
+        <button class="btn pri" id="next">Next →</button>
+      </div>
+      <p class="hint">Keys: A–F to answer, ← → to move between questions.</p>
+    </section>
+    <aside class="side card">
+      <h2>Answer sheet</h2>
+      <div class="grid" id="grid"></div>
+      <div class="legend" id="legend"></div>
+      <button class="btn pri" id="submit">Submit and see result</button>
+      <button class="btn" id="restart">Start over</button>
+      <p class="hint">Progress is kept in this browser until you submit.</p>
+    </aside>
+  </div>
+</main>
+
+<style>
+.dlg{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;place-items:center;padding:16px;z-index:9}
+.dlg.on{display:grid}.dlg .card{max-width:440px;width:100%}
+.dlg h3{margin:0 0 8px;font-size:20px}.dlg p{margin:0 0 18px;color:var(--mute)}
+.dlg .nav{margin-top:0;justify-content:flex-end}
+</style>
+<div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgh">
+  <div class="card"><h3 id="dlgh">Submit now?</h3><p id="dlgp"></p>
+  <div class="nav"><button class="btn" id="dno">Keep going</button><button class="btn pri" id="dyes">Submit</button></div></div>
+</div>
+
+<style>
+#result{display:none}
+.score{display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;align-items:center}
+@media(max-width:600px){.score{grid-template-columns:minmax(0,1fr)}}
+.ring{width:180px;height:180px;position:relative}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:40px;line-height:1}
+.verdict{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 8px;font-weight:700}
+.stats{display:flex;flex-wrap:wrap;gap:8px 22px;margin:10px 0 0;font-size:15px}.stats b{font-size:20px;display:block}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:28px 0 14px}
+.filters .btn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rev{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:12px;border-left:5px solid var(--c)}
+.rev h4{margin:0 0 10px;font-size:16px;font-weight:600;line-height:1.5;white-space:pre-line}.rev h4 span{color:var(--c);margin-right:6px}
+.rev ul{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:15px}
+.rev li{padding:6px 10px;border-radius:8px}
+.rev li.ans{background:var(--oks);font-weight:600}
+.rev li.bad{background:var(--cas);text-decoration:line-through;text-decoration-thickness:1px}
+.rev li em{font-style:normal;font-size:13px;color:var(--mute);font-weight:400;margin-left:6px;display:inline-block}
+.why{margin:10px 0 0;font-size:14px;color:var(--mute)}
+</style>
+<section class="band" id="result" aria-live="polite">
+  <div class="score">
+    <div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="var(--soft)" stroke-width="12"/><circle id="arc" cx="60" cy="60" r="52" fill="none" stroke="var(--ok)" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 400"/></svg><b id="pct">0%</b></div>
+    <div><p class="verdict" id="verdict"></p><p class="sub" id="vsub"></p><div class="stats" id="stats"></div></div>
+  </div>
+  <div class="filters" role="group" aria-label="Filter review">
+    <button class="btn" data-f="wrong">Wrong</button><button class="btn" data-f="skip">Unanswered</button>
+    <button class="btn" data-f="right">Correct</button><button class="btn" data-f="all">All</button>
+    <button class="btn pri" id="retry">Retake quiz</button><button class="btn" id="retryWrong">Retake only the ones I missed</button>
+    <button class="btn" id="newQuiz">Choose another quiz</button>
+  </div>
+  <div id="review"></div>
+</section>
+
+<script>
+{
+const SAMPLE={title:"My practice quiz",questions:[
+ {id:1,question:"Which tool lets a consultant run a manual SQL query to preview Data 360 results?",options:{A:"Calculated Insights Builder",B:"Query Editor",C:"Metadata Search",D:"Data Explorer"},answer:["B"],explanation:"Query Editor runs ad-hoc SQL against DLOs and DMOs."},
+ {id:2,question:"Which two are valid steps when setting up identity resolution? (Choose 2)",options:{A:"Create match rules",B:"Delete the source data stream",C:"Create reconciliation rules",D:"Disable data spaces"},answer:["A","C"],note:"Questions with two or more answers are shown as choose-N."}
+]};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+$('sample').textContent=JSON.stringify(SAMPLE,null,2);
+
+let bank=null,st=null,filt='wrong';
+const keyOf=b=>'quizapp:'+b.title+':'+b.questions.length;
+
+function validate(d){
+  if(Array.isArray(d))d={title:'Custom quiz',questions:d};
+  if(!d||typeof d!=='object'||!Array.isArray(d.questions))throw new Error('The JSON needs a "questions" array.');
+  if(!d.questions.length)throw new Error('The "questions" array is empty.');
+  const qs=d.questions.map((q,i)=>{
+    const n=`Question ${i+1}`;
+    if(!q||typeof q.question!=='string'||!q.question.trim())throw new Error(`${n}: "question" text is missing.`);
+    let o=q.options;
+    if(Array.isArray(o))o=Object.fromEntries(o.map((t,j)=>[String.fromCharCode(65+j),t]));
+    if(!o||typeof o!=='object')throw new Error(`${n}: "options" must be an object like {"A":"...","B":"..."}.`);
+    const opts=Object.keys(o).map(k=>[k.trim().toUpperCase(),String(o[k])]).filter(x=>x[1].trim());
+    if(opts.length<2)throw new Error(`${n}: needs at least 2 options.`);
+    let a=q.answer;if(typeof a==='string')a=a.split(/[,\s]+/);
+    if(!Array.isArray(a)||!a.length)throw new Error(`${n}: "answer" must be an array of letters, e.g. ["B"].`);
+    a=[...new Set(a.map(x=>String(x).trim().toUpperCase()).filter(Boolean))];
+    const bad=a.filter(x=>!opts.some(o=>o[0]===x));
+    if(bad.length)throw new Error(`${n}: answer "${bad.join(',')}" is not one of its options.`);
+    return{id:q.id??i+1,q:q.question.trim(),o:opts,a:a.sort(),why:q.explanation?String(q.explanation):'',note:q.note?String(q.note):''};
+  });
+  return{title:String(d.title||'Custom quiz'),questions:qs};
+}
+function setMsg(t,ok){const m=$('msg');m.textContent=t;m.className='msg '+(ok?'ok':'err');}
+function useBank(d,label){
+  try{bank=validate(d);}catch(e){bank=null;setMsg(e.message,false);$('start').disabled=true;$('loaded').textContent='No question bank loaded yet.';return;}
+  const multi=bank.questions.filter(q=>q.a.length>1).length;
+  setMsg(`Loaded "${bank.title}" from ${label}.`,true);
+  $('loaded').innerHTML=`<b>${esc(bank.title)}</b><br>${bank.questions.length} questions${multi?`, ${multi} with more than one answer`:''}.`;
+  $('start').disabled=false;
+  const saved=store.get(keyOf(bank));
+  $('resume').innerHTML=saved&&!saved.done?`You have an unfinished attempt (${saved.mode} mode). <button class="btn" id="resumeBtn" style="margin-top:8px">Resume it</button>`:'';
+  if(saved&&!saved.done)$('resumeBtn').onclick=()=>{st=saved;begin();};
+}
+/*$('banks').addEventListener('click',async e=>{
+  const b=e.target.closest('.bank');if(!b)return;
+  document.querySelectorAll('.bank').forEach(x=>x.classList.toggle('sel',x===b));
+  setMsg('Loading…',true);
+  try{const r=await fetch(b.dataset.src);if(!r.ok)throw new Error('HTTP '+r.status);useBank(await r.json(),b.querySelector('b').textContent);}
+  catch(err){setMsg('Could not load that bank ('+err.message+').',false);}
+});*/
+function readFile(f){
+  if(!f)return;const r=new FileReader();
+  r.onload=()=>{/*document.querySelectorAll('.bank').forEach(x=>x.classList.remove('sel'));*/try{useBank(JSON.parse(r.result),f.name);}catch(e){setMsg(f.name+' is not valid JSON: '+e.message,false);}};
+  r.readAsText(f);
+}
+$('file').onchange=e=>readFile(e.target.files[0]);
+const dz=$('drop');
+['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over');}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over');}));
+dz.addEventListener('drop',e=>readFile(e.dataTransfer.files[0]));
+$('loadPaste').onclick=()=>{const t=$('paste').value.trim();if(!t)return setMsg('Paste some JSON first.',false);
+  //document.querySelectorAll('.bank').forEach(x=>x.classList.remove('sel'));
+  try{useBank(JSON.parse(t),'pasted JSON');}catch(e){setMsg('That is not valid JSON: '+e.message,false);}};
+$('useSample').onclick=()=>{$('paste').value=JSON.stringify(SAMPLE,null,2);};
+$('copySample').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(SAMPLE,null,2));$('copyMsg').textContent='Copied.';$('copyMsg').className='msg ok';}catch(e){$('copyMsg').textContent='Copy was blocked; select the text below instead.';$('copyMsg').className='msg err';}};
+
+$('start').onclick=()=>{
+  if(!bank)return;
+  let set=bank.questions.map((_,i)=>i);
+  if($('shuffle').checked)for(let i=set.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[set[i],set[j]]=[set[j],set[i]];}
+  const lim=+$('limit').value;if(lim&&lim<set.length){if(!$('shuffle').checked){const s=[...set];for(let i=s.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[s[i],s[j]]=[s[j],s[i]];}set=s.slice(0,lim).sort((a,b)=>a-b);}else set=set.slice(0,lim);}
+  st={mode:document.querySelector('input[name=mode]:checked').value,set,cur:0,ans:{},shown:{},done:false};
+  begin();
+};
+const save=()=>bank&&st&&store.set(keyOf(bank),st);
+function view(w){$('setup').style.display=w==='setup'?'':'none';$('quiz').style.display=w==='quiz'?'block':'none';$('result').style.display=w==='result'?'block':'none';$('bar').style.display=w==='quiz'?'flex':'none';}
+function begin(){
+  $('h1').textContent=bank.title;$('hsub').textContent=st.mode==='exam'?'Exam mode: answers are revealed after you submit.':'Practice mode: check or reveal the answer on any question.';
+  $('modePill').textContent=st.mode==='exam'?'Exam mode':'Practice mode';
+  $('check').style.display=$('reveal').style.display=st.mode==='practice'?'':'none';
+  $('legend').innerHTML=st.mode==='exam'?'<span style="--c:var(--pr)">Answered</span><span style="--c:var(--line)">Not answered</span>':'<span style="--c:var(--ok)">Correct</span><span style="--c:var(--ca)">Wrong</span><span style="--c:var(--pr)">Answered, not checked</span><span style="--c:var(--mute)">Answer revealed</span>';
+  save();view('quiz');renderQ();window.scrollTo({top:0});
+}
+const same=(x,y)=>x&&x.length===y.length&&x.every((v,i)=>v===y[i]);
+function state(i){const a=st.ans[i],q=bank.questions[i];if(!a||!a.length)return'skip';return same([...a].sort(),q.a)?'right':'wrong';}
+function renderQ(){
+  const i=st.set[st.cur],q=bank.questions[i],a=st.ans[i]||[],shown=st.mode==='practice'&&st.shown[i],multi=q.a.length>1;
+  $('qn').textContent=`Question ${st.cur+1} of ${st.set.length}`+(String(q.id)!==String(st.cur+1)?` · #${q.id}`:'');
+  $('qt').textContent=q.q;
+  $('choose').textContent=multi?`Choose ${q.a.length} answers.`:'Choose one answer.';
+  $('opts').className='opts'+(multi?' multi':'');
+  $('opts').setAttribute('role',multi?'group':'radiogroup');
+  $('opts').innerHTML=q.o.map(([l,t])=>{
+    let c='',tag='';const sel=a.includes(l);
+    if(shown){if(q.a.includes(l)){c=' right';tag=sel?'Your answer, correct':'Correct answer';}else if(sel){c=' wrong';tag='Your answer';}}
+    else if(sel)c=' sel';
+    return `<button class="opt${c}" ${shown?'disabled':''} role="${multi?'checkbox':'radio'}" aria-checked="${sel}" data-l="${esc(l)}"><span class="bub">${esc(l)}</span><span>${esc(t)}</span>${tag?`<em>${tag}</em>`:''}</button>`;}).join('');
+  const fb=$('fb');
+  if(shown){
+    const s=state(i);fb.className='fb on '+(s==='right'?'good':s==='wrong'?'bad':'');
+    fb.innerHTML=`<b>${s==='right'?'Correct. ':s==='wrong'?'Not quite. ':''}Correct answer: ${esc(q.a.join(', '))}</b>${q.why?`<p>${esc(q.why)}</p>`:''}${q.note?`<p>Note: ${esc(q.note)}</p>`:''}`;
+  }else fb.className='fb';
+  $('prev').disabled=st.cur===0;
+  $('check').disabled=shown||!a.length;$('reveal').disabled=shown;$('clear').disabled=shown||!a.length;
+  $('next').textContent=st.cur===st.set.length-1?'Review & submit':'Next →';
+  renderGrid();
+}
+function renderGrid(){
+  $('grid').innerHTML=st.set.map((i,k)=>{
+    const a=st.ans[i],has=a&&a.length;let c='';
+    if(st.mode==='practice'&&st.shown[i])c=has?' '+state(i):' seen';else if(has)c=' done';
+    return `<button class="cell${c}${k===st.cur?' cur':''}" data-k="${k}" aria-label="Question ${k+1}">${k+1}</button>`;}).join('');
+  const n=st.set.filter(i=>st.ans[i]&&st.ans[i].length).length;
+  $('count').textContent=`${n} of ${st.set.length} answered`;$('fill').style.width=(100*n/st.set.length)+'%';
+  const cur=$('grid').querySelector('.cur');if(cur)cur.scrollIntoView({block:'nearest'});
+}
+function pick(l){
+  const i=st.set[st.cur],q=bank.questions[i];if(st.mode==='practice'&&st.shown[i])return;
+  let a=st.ans[i]||[];
+  if(q.a.length>1)a=a.includes(l)?a.filter(x=>x!==l):[...a,l];else a=[l];
+  st.ans[i]=a;save();renderQ();
+}
+function go(k){st.cur=Math.max(0,Math.min(st.set.length-1,k));save();renderQ();}
+$('opts').addEventListener('click',e=>{const b=e.target.closest('.opt');if(b&&!b.disabled)pick(b.dataset.l);});
+$('grid').addEventListener('click',e=>{const b=e.target.closest('.cell');if(b)go(+b.dataset.k);});
+$('prev').onclick=()=>go(st.cur-1);
+$('next').onclick=()=>st.cur===st.set.length-1?ask():go(st.cur+1);
+$('check').onclick=$('reveal').onclick=()=>{st.shown[st.set[st.cur]]=true;save();renderQ();};
+$('clear').onclick=()=>{delete st.ans[st.set[st.cur]];save();renderQ();};
+$('submit').onclick=ask;
+$('restart').onclick=()=>{st={...st,cur:0,ans:{},shown:{},done:false};save();renderQ();};
+$('quit').onclick=$('newQuiz').onclick=()=>{view('setup');$('h1').textContent='Practice quiz';$('hsub').textContent='Load a question bank, pick Exam or Practice mode, and start.';if(bank)useBank({title:bank.title,questions:bank.questions.map(q=>({id:q.id,question:q.q,options:Object.fromEntries(q.o),answer:q.a,explanation:q.why,note:q.note}))},'the current quiz');window.scrollTo({top:0});};
+document.addEventListener('keydown',e=>{
+  if($('quiz').style.display!=='block'||$('dlg').classList.contains('on')||e.target.closest('input,textarea,select'))return;
+  const k=e.key.toUpperCase(),q=bank.questions[st.set[st.cur]];
+  if(/^[A-F]$/.test(k)&&q.o.some(o=>o[0]===k))pick(k);
+  else if(e.key==='ArrowRight')go(st.cur+1);else if(e.key==='ArrowLeft')go(st.cur-1);
+});
+function ask(){
+  const left=st.set.filter(i=>!(st.ans[i]&&st.ans[i].length)).length;
+  $('dlgp').textContent=left?`${left} question${left>1?'s are':' is'} still unanswered and will count as wrong.`:'All questions are answered. Your result appears next.';
+  $('dlg').classList.add('on');$('dyes').focus();
+}
+$('dno').onclick=()=>$('dlg').classList.remove('on');
+$('dyes').onclick=()=>{$('dlg').classList.remove('on');grade();};
+function grade(){
+  st.done=true;store.del(keyOf(bank));
+  const tot=st.set.length;let right=0,wrong=0,skip=0,rev=0;
+  st.set.forEach(i=>{const s=state(i);if(s==='right')right++;else if(s==='wrong')wrong++;else skip++;if(st.shown[i])rev++;});
+  const pct=Math.round(100*right/tot),C=2*Math.PI*52;
+  $('pct').textContent=pct+'%';$('arc').setAttribute('stroke',pct>=70?'var(--ok)':'var(--ca)');
+  $('arc').setAttribute('stroke-dasharray','0 400');requestAnimationFrame(()=>requestAnimationFrame(()=>$('arc').setAttribute('stroke-dasharray',`${C*right/tot} ${C}`)));
+  $('verdict').textContent=`${right} of ${tot} correct`;
+  $('vsub').textContent=(pct>=70?'At or above 70%, a safe target for the real exam.':'Below 70%. Review the questions you missed and try again.')+(st.mode==='practice'&&rev?` You looked at the answer on ${rev} question${rev>1?'s':''} before submitting.`:'');
+  $('stats').innerHTML=`<span><b style="color:var(--ok)">${right}</b>Correct</span><span><b style="color:var(--ca)">${wrong}</b>Wrong</span><span><b>${skip}</b>Unanswered</span>`;
+  filt=wrong?'wrong':skip?'skip':'all';renderReview();view('result');window.scrollTo({top:0});
+}
+function renderReview(){
+  document.querySelectorAll('.filters [data-f]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===filt));
+  const rows=st.set.map((i,k)=>({k,q:bank.questions[i],a:st.ans[i]||[],s:state(i)})).filter(r=>filt==='all'||filt===r.s);
+  $('review').innerHTML=rows.length?rows.map(({k,q,a,s})=>{
+    const c=s==='right'?'var(--ok)':s==='wrong'?'var(--ca)':'var(--mute)',tag=s==='right'?'✓':s==='wrong'?'✗':'–';
+    return `<article class="rev" style="--c:${c}"><h4><span>${tag} Q${k+1}.</span>${esc(q.q)}</h4><ul>${q.o.map(([l,t])=>{
+      const ok=q.a.includes(l),mine=a.includes(l),cls=ok?'ans':mine?'bad':'';
+      const lab=ok&&mine?'Your answer, correct':ok?'Correct answer':mine?'Your answer':'';
+      return `<li class="${cls}">${esc(l)}. ${esc(t)}${lab?`<em>${lab}</em>`:''}</li>`;}).join('')}</ul>${s==='skip'?'<p class="why">Not answered.</p>':''}${q.why?`<p class="why"><b>Explanation:</b> ${esc(q.why)}</p>`:''}${q.note?`<p class="why"><b>Note:</b> ${esc(q.note)}</p>`:''}</article>`;}).join('')
+    :'<p class="sub">Nothing in this view.</p>';
+}
+document.querySelector('.filters').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){filt=b.dataset.f;renderReview();}});
+$('retry').onclick=()=>{st={mode:st.mode,set:st.set,cur:0,ans:{},shown:{},done:false};begin();};
+$('retryWrong').onclick=()=>{const m=st.set.filter(i=>state(i)!=='right');if(!m.length)return;st={mode:st.mode,set:m,cur:0,ans:{},shown:{},done:false};begin();};
+view('setup');
+}
+</script>
+</body>
+</html>
