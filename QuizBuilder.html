@@ -34,12 +34,14 @@ h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 6px;text-wrap:bala
 .bar{display:none;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:18px;font-size:15px}
 .meter{flex:1 1 220px;height:8px;background:var(--soft);border-radius:99px;overflow:hidden;border:1px solid var(--line)}
 .meter i{display:block;height:100%;width:0;background:var(--pr);transition:width .3s}
+.timer{font:600 18px/1 ui-monospace,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);white-space:nowrap}
+.timer::before{content:"Time ";font:600 13px Literata,Georgia,serif;color:var(--mute)}
 .pill{font-size:13px;padding:3px 10px;border-radius:99px;background:var(--prs);color:var(--pr);font-weight:600}
 </style>
 <header class="band">
   <h1 id="h1">Practice quiz</h1>
   <p class="sub" id="hsub">Load a question bank, pick Exam or Practice mode, and start.</p>
-  <div class="bar" id="bar"><span class="pill" id="modePill"></span><span id="count"></span><div class="meter" aria-hidden="true"><i id="fill"></i></div><button class="btn" id="quit">Change quiz</button></div>
+  <div class="bar" id="bar"><span class="pill" id="modePill"></span><span class="timer" id="timer" aria-label="Time taken" title="Time taken">00:00:00</span><span id="count"></span><div class="meter" aria-hidden="true"><i id="fill"></i></div><button class="btn" id="quit">Change quiz</button></div>
 </header>
 
 <style>
@@ -267,7 +269,7 @@ function useBank(d,label){
   $('start').disabled=false;
   const saved=store.get(keyOf(bank));
   $('resume').innerHTML=saved&&!saved.done?`You have an unfinished attempt (${saved.mode} mode). <button class="btn" id="resumeBtn" style="margin-top:8px">Resume it</button>`:'';
-  if(saved&&!saved.done)$('resumeBtn').onclick=()=>{st=saved;begin();};
+  if(saved&&!saved.done)$('resumeBtn').onclick=()=>{stopTimer();st=saved;begin();};
 }
 /*$('banks').addEventListener('click',async e=>{
   const b=e.target.closest('.bank');if(!b)return;
@@ -297,17 +299,24 @@ $('start').onclick=()=>{
   let set=bank.questions.map((_,i)=>i);
   if($('shuffle').checked)for(let i=set.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[set[i],set[j]]=[set[j],set[i]];}
   const lim=+$('limit').value;if(lim&&lim<set.length){if(!$('shuffle').checked){const s=[...set];for(let i=s.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[s[i],s[j]]=[s[j],s[i]];}set=s.slice(0,lim).sort((a,b)=>a-b);}else set=set.slice(0,lim);}
-  st={mode:document.querySelector('input[name=mode]:checked').value,set,cur:0,ans:{},shown:{},done:false};
+  stopTimer();st={mode:document.querySelector('input[name=mode]:checked').value,set,cur:0,ans:{},shown:{},done:false,ms:0};
   begin();
 };
-const save=()=>bank&&st&&store.set(keyOf(bank),st);
+let runFrom=0,tick=null;
+const elapsed=()=>(st&&st.ms||0)+(runFrom?Date.now()-runFrom:0);
+const fmt=ms=>{const t=Math.floor(ms/1000);return[Math.floor(t/3600),Math.floor(t%3600/60),t%60].map(v=>String(v).padStart(2,'0')).join(':');};
+const showTime=()=>{$('timer').textContent=fmt(elapsed());};
+function startTimer(){if(runFrom)return;runFrom=Date.now();clearInterval(tick);tick=setInterval(showTime,1000);showTime();}
+function stopTimer(){if(runFrom){st.ms=elapsed();runFrom=0;}clearInterval(tick);tick=null;}
+const save=()=>{if(!bank||!st||st.done)return;store.set(keyOf(bank),{...st,ms:elapsed()});};
+addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});
 function view(w){$('setup').style.display=w==='setup'?'':'none';$('quiz').style.display=w==='quiz'?'block':'none';$('result').style.display=w==='result'?'block':'none';$('bar').style.display=w==='quiz'?'flex':'none';}
 function begin(){
   $('h1').textContent=bank.title;$('hsub').textContent=st.mode==='exam'?'Exam mode: answers are revealed after you submit.':'Practice mode: check or reveal the answer on any question.';
   $('modePill').textContent=st.mode==='exam'?'Exam mode':'Practice mode';
   $('check').style.display=$('reveal').style.display=st.mode==='practice'?'':'none';
   $('legend').innerHTML=st.mode==='exam'?'<span style="--c:var(--pr)">Answered</span><span style="--c:var(--line)">Not answered</span>':'<span style="--c:var(--ok)">Correct</span><span style="--c:var(--ca)">Wrong</span><span style="--c:var(--pr)">Answered, not checked</span><span style="--c:var(--mute)">Answer revealed</span>';
-  save();view('quiz');renderQ();window.scrollTo({top:0});
+  view('quiz');startTimer();save();renderQ();window.scrollTo({top:0});
 }
 const same=(x,y)=>x&&x.length===y.length&&x.every((v,i)=>v===y[i]);
 function state(i){const a=st.ans[i],q=bank.questions[i];if(!a||!a.length)return'skip';return same([...a].sort(),q.a)?'right':'wrong';}
@@ -356,8 +365,8 @@ $('next').onclick=()=>st.cur===st.set.length-1?ask():go(st.cur+1);
 $('check').onclick=$('reveal').onclick=()=>{st.shown[st.set[st.cur]]=true;save();renderQ();};
 $('clear').onclick=()=>{delete st.ans[st.set[st.cur]];save();renderQ();};
 $('submit').onclick=ask;
-$('restart').onclick=()=>{st={...st,cur:0,ans:{},shown:{},done:false};save();renderQ();};
-$('quit').onclick=$('newQuiz').onclick=()=>{view('setup');$('h1').textContent='Practice quiz';$('hsub').textContent='Load a question bank, pick Exam or Practice mode, and start.';if(bank)useBank({title:bank.title,questions:bank.questions.map(q=>({id:q.id,question:q.q,options:Object.fromEntries(q.o),answer:q.a,explanation:q.why,note:q.note}))},'the current quiz');window.scrollTo({top:0});};
+$('restart').onclick=()=>{stopTimer();st={...st,cur:0,ans:{},shown:{},done:false,ms:0};startTimer();save();renderQ();};
+$('quit').onclick=$('newQuiz').onclick=()=>{if(st&&!st.done){stopTimer();save();}view('setup');$('h1').textContent='Practice quiz';$('hsub').textContent='Load a question bank, pick Exam or Practice mode, and start.';if(bank)useBank({title:bank.title,questions:bank.questions.map(q=>({id:q.id,question:q.q,options:Object.fromEntries(q.o),answer:q.a,explanation:q.why,note:q.note}))},'the current quiz');window.scrollTo({top:0});};
 document.addEventListener('keydown',e=>{
   if($('quiz').style.display!=='block'||$('dlg').classList.contains('on')||e.target.closest('input,textarea,select'))return;
   const k=e.key.toUpperCase(),q=bank.questions[st.set[st.cur]];
@@ -372,7 +381,7 @@ function ask(){
 $('dno').onclick=()=>$('dlg').classList.remove('on');
 $('dyes').onclick=()=>{$('dlg').classList.remove('on');grade();};
 function grade(){
-  st.done=true;store.del(keyOf(bank));
+  stopTimer();const took=st.ms||0;st.done=true;store.del(keyOf(bank));
   const tot=st.set.length;let right=0,wrong=0,skip=0,rev=0;
   st.set.forEach(i=>{const s=state(i);if(s==='right')right++;else if(s==='wrong')wrong++;else skip++;if(st.shown[i])rev++;});
   const pct=Math.round(100*right/tot),C=2*Math.PI*52;
@@ -380,7 +389,7 @@ function grade(){
   $('arc').setAttribute('stroke-dasharray','0 400');requestAnimationFrame(()=>requestAnimationFrame(()=>$('arc').setAttribute('stroke-dasharray',`${C*right/tot} ${C}`)));
   $('verdict').textContent=`${right} of ${tot} correct`;
   $('vsub').textContent=(pct>=70?'At or above 70%, a safe target for the real exam.':'Below 70%. Review the questions you missed and try again.')+(st.mode==='practice'&&rev?` You looked at the answer on ${rev} question${rev>1?'s':''} before submitting.`:'');
-  $('stats').innerHTML=`<span><b style="color:var(--ok)">${right}</b>Correct</span><span><b style="color:var(--ca)">${wrong}</b>Wrong</span><span><b>${skip}</b>Unanswered</span>`;
+  $('stats').innerHTML=`<span><b style="color:var(--ok)">${right}</b>Correct</span><span><b style="color:var(--ca)">${wrong}</b>Wrong</span><span><b>${skip}</b>Unanswered</span><span><b style="font-variant-numeric:tabular-nums">${fmt(took)}</b>Time taken</span><span><b style="font-variant-numeric:tabular-nums">${fmt(took/tot)}</b>Average per question</span>`;
   filt=wrong?'wrong':skip?'skip':'all';renderReview();view('result');window.scrollTo({top:0});
 }
 function renderReview(){
@@ -395,8 +404,8 @@ function renderReview(){
     :'<p class="sub">Nothing in this view.</p>';
 }
 document.querySelector('.filters').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){filt=b.dataset.f;renderReview();}});
-$('retry').onclick=()=>{st={mode:st.mode,set:st.set,cur:0,ans:{},shown:{},done:false};begin();};
-$('retryWrong').onclick=()=>{const m=st.set.filter(i=>state(i)!=='right');if(!m.length)return;st={mode:st.mode,set:m,cur:0,ans:{},shown:{},done:false};begin();};
+$('retry').onclick=()=>{stopTimer();st={mode:st.mode,set:st.set,cur:0,ans:{},shown:{},done:false,ms:0};begin();};
+$('retryWrong').onclick=()=>{const m=st.set.filter(i=>state(i)!=='right');if(!m.length)return;stopTimer();st={mode:st.mode,set:m,cur:0,ans:{},shown:{},done:false,ms:0};begin();};
 view('setup');
 }
 </script>
